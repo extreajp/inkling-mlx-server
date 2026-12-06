@@ -332,7 +332,7 @@ def list_models() -> Dict[str, Any]:
 
 @app.post("/v1/chat/completions")
 def chat_completions(req: ChatCompletionRequest):
-    global _cached_tokens
+    global _prompt_cache, _cached_tokens
     try:
         _ensure_loaded()
     except Exception as exc:
@@ -355,6 +355,7 @@ def chat_completions(req: ChatCompletionRequest):
         pending = ""
         stopped = False
         generated_tokens: List[int] = []
+        completed = False
         with _generation_lock:
             try:
                 cache, input_tokens, common_len, reused = _prepare_prompt_cache(prompt_tokens)
@@ -382,10 +383,11 @@ def chat_completions(req: ChatCompletionRequest):
                 parser.finish(final)
                 events.extend(final)
                 _cached_tokens = prompt_tokens + generated_tokens
-            except Exception:
-                _prompt_cache = None
-                _cached_tokens = []
-                raise
+                completed = True
+            finally:
+                if not completed:
+                    _prompt_cache = None
+                    _cached_tokens = []
 
         reasoning = ""
         content = ""
@@ -426,7 +428,7 @@ def chat_completions(req: ChatCompletionRequest):
         )
 
     def generate_stream():
-        global _cached_tokens
+        global _prompt_cache, _cached_tokens
         parser = TagParser()
         chat_id = f"chatcmpl-{uuid.uuid4().hex}"
         created = int(time.time())
@@ -449,8 +451,9 @@ def chat_completions(req: ChatCompletionRequest):
 
         pending = ""
         generated_tokens: List[int] = []
-        try:
-            with _generation_lock:
+        with _generation_lock:
+            completed = False
+            try:
                 cache, input_tokens, common_len, reused = _prepare_prompt_cache(prompt_tokens)
                 print(f"[prompt-cache] total={len(prompt_tokens)} cached={common_len} new={len(input_tokens)} reused={reused}", flush=True)
                 for resp in stream_generate(
@@ -551,10 +554,11 @@ def chat_completions(req: ChatCompletionRequest):
                         }
                     )
                 _cached_tokens = prompt_tokens + generated_tokens
-        except Exception:
-            _prompt_cache = None
-            _cached_tokens = []
-            raise
+                completed = True
+            finally:
+                if not completed:
+                    _prompt_cache = None
+                    _cached_tokens = []
         if has_tool_calls and not stopped:
             stream_finish_reason = "tool_calls"
         else:
