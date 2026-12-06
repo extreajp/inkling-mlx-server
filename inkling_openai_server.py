@@ -285,36 +285,59 @@ def _safe_stop_prefix_len(text: str, stops: List[str]) -> int:
 
 def _prepare_prompt_cache(prompt_tokens: List[int]):
     global _prompt_cache, _cached_tokens
-    common_len = 0
+    prev_cached = len(_cached_tokens)
+    raw_common = 0
     if _prompt_cache is not None and _cached_tokens:
         max_common = min(len(_cached_tokens), len(prompt_tokens))
-        while common_len < max_common and _cached_tokens[common_len] == prompt_tokens[common_len]:
-            common_len += 1
+        while raw_common < max_common and _cached_tokens[raw_common] == prompt_tokens[raw_common]:
+            raw_common += 1
+    common_len = raw_common
     if common_len == len(prompt_tokens) and common_len > 0:
         common_len = max(0, common_len - 1)
 
-    if _prompt_cache is not None and common_len > 0:
-        if common_len < len(_cached_tokens):
-            if can_trim_prompt_cache(_prompt_cache):
-                trim_prompt_cache(_prompt_cache, len(_cached_tokens) - common_len)
-                input_tokens = prompt_tokens[common_len:]
-                reused = True
-            else:
-                _prompt_cache = make_prompt_cache(_model)
-                _cached_tokens = []
-                input_tokens = prompt_tokens
-                common_len = 0
-                reused = False
-        else:
-            input_tokens = prompt_tokens[common_len:]
-            reused = True
-    else:
+    can_trim = can_trim_prompt_cache(_prompt_cache) if _prompt_cache is not None else None
+
+    if _prompt_cache is None or not _cached_tokens:
         _prompt_cache = make_prompt_cache(_model)
         _cached_tokens = []
         input_tokens = prompt_tokens
         common_len = 0
         reused = False
-    return _prompt_cache, input_tokens, common_len, reused
+        reason = "reset_no_cache"
+    elif raw_common == 0:
+        _prompt_cache = make_prompt_cache(_model)
+        _cached_tokens = []
+        input_tokens = prompt_tokens
+        common_len = 0
+        reused = False
+        reason = "reset_no_common_prefix"
+    elif common_len > 0 and common_len < len(_cached_tokens):
+        if can_trim:
+            trim_prompt_cache(_prompt_cache, len(_cached_tokens) - common_len)
+            input_tokens = prompt_tokens[common_len:]
+            reused = True
+            reason = "reused_trimmed"
+        else:
+            _prompt_cache = make_prompt_cache(_model)
+            _cached_tokens = []
+            input_tokens = prompt_tokens
+            common_len = 0
+            reused = False
+            reason = "reset_cannot_trim"
+    else:
+        input_tokens = prompt_tokens[common_len:]
+        reused = True
+        reason = "reused_exact"
+    return {
+        "cache": _prompt_cache,
+        "input_tokens": input_tokens,
+        "common_len": common_len,
+        "reused": reused,
+        "prev_cached": prev_cached,
+        "raw_common": raw_common,
+        "can_trim": can_trim,
+        "reason": reason,
+    }
 
 
 @app.get("/health")
@@ -358,8 +381,12 @@ def chat_completions(req: ChatCompletionRequest):
         completed = False
         with _generation_lock:
             try:
-                cache, input_tokens, common_len, reused = _prepare_prompt_cache(prompt_tokens)
-                print(f"[prompt-cache] total={len(prompt_tokens)} cached={common_len} new={len(input_tokens)} reused={reused}", flush=True)
+                _pc = _prepare_prompt_cache(prompt_tokens)
+                cache = _pc["cache"]
+                input_tokens = _pc["input_tokens"]
+                common_len = _pc["common_len"]
+                reused = _pc["reused"]
+                print(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={_pc['reason']}", flush=True)
                 for resp in stream_generate(
                     _model, _tokenizer, prompt=input_tokens, max_tokens=max_tokens, sampler=sampler, prompt_cache=cache
                 ):
@@ -454,8 +481,12 @@ def chat_completions(req: ChatCompletionRequest):
         with _generation_lock:
             completed = False
             try:
-                cache, input_tokens, common_len, reused = _prepare_prompt_cache(prompt_tokens)
-                print(f"[prompt-cache] total={len(prompt_tokens)} cached={common_len} new={len(input_tokens)} reused={reused}", flush=True)
+                _pc = _prepare_prompt_cache(prompt_tokens)
+                cache = _pc["cache"]
+                input_tokens = _pc["input_tokens"]
+                common_len = _pc["common_len"]
+                reused = _pc["reused"]
+                print(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={_pc['reason']}", flush=True)
                 for resp in stream_generate(
                     _model, _tokenizer, prompt=input_tokens, max_tokens=max_tokens, sampler=sampler, prompt_cache=cache
                 ):
