@@ -1,0 +1,31 @@
+# Python environments and caches
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Logs and temp
+*.log
+
+# Environment / secrets
+.env
+.env.*
+*.key
+*.pem
+
+# Local backups
+*.orig
+*.bak
+
+# Model weights (keep weights outside this repo)
+*.safetensors
+*.gguf
+*.bin
+*.pt
+
+# OS
+.DS_Store
+Thumbs.db
