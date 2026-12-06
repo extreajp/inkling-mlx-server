@@ -1,5 +1,6 @@
 """OpenAI-compatible FastAPI wrapper for Inkling 2 Mini (MLX)."""
 
+import copy
 import json
 import os
 import threading
@@ -48,6 +49,9 @@ _tokenizer = None
 _generation_lock = threading.Lock()
 _prompt_cache = None
 _cached_tokens: List[int] = []
+_snapshot_cache = None
+_snapshot_tokens: List[int] = []
+SNAPSHOT_TAIL_MARGIN = 512
 
 
 class ChatMessage(BaseModel):
@@ -283,8 +287,23 @@ def _safe_stop_prefix_len(text: str, stops: List[str]) -> int:
     return len(text) - keep
 
 
+def _prefill(cache: List[Any], tokens: List[int]) -> None:
+    if not tokens:
+        return
+    arr = mx.array(tokens)
+    step = 2048
+    i = 0
+    n = len(arr)
+    while i < n:
+        chunk = arr[i:i + step]
+        _model(chunk[None], cache=cache)
+        mx.eval([c.state for c in cache])
+        i += step
+    mx.eval([c.state for c in cache])
+
+
 def _prepare_prompt_cache(prompt_tokens: List[int]):
-    global _prompt_cache, _cached_tokens
+    global _prompt_cache, _cached_tokens, _snapshot_cache, _snapshot_tokens
     prev_cached = len(_cached_tokens)
     raw_common = 0
     if _prompt_cache is not None and _cached_tokens:
@@ -297,7 +316,25 @@ def _prepare_prompt_cache(prompt_tokens: List[int]):
 
     can_trim = can_trim_prompt_cache(_prompt_cache) if _prompt_cache is not None else None
 
-    if _prompt_cache is None or not _cached_tokens:
+    # priority 1: reused_exact (strict prefix, no trim needed)
+    if (_prompt_cache is not None and _cached_tokens
+            and raw_common == len(_cached_tokens) and raw_common > 0
+            and raw_common < len(prompt_tokens)):
+        input_tokens = prompt_tokens[raw_common:]
+        common_len = raw_common
+        reused = True
+        reason = "reused_exact"
+    # priority 2: reused_snapshot
+    elif (_snapshot_cache is not None and _snapshot_tokens
+            and 0 < len(_snapshot_tokens) < len(prompt_tokens)
+            and prompt_tokens[:len(_snapshot_tokens)] == _snapshot_tokens):
+        _prompt_cache = copy.deepcopy(_snapshot_cache)
+        _cached_tokens = list(_snapshot_tokens)
+        common_len = len(_snapshot_tokens)
+        input_tokens = prompt_tokens[common_len:]
+        reused = True
+        reason = "reused_snapshot"
+    elif _prompt_cache is None or not _cached_tokens:
         _prompt_cache = make_prompt_cache(_model)
         _cached_tokens = []
         input_tokens = prompt_tokens
@@ -314,6 +351,7 @@ def _prepare_prompt_cache(prompt_tokens: List[int]):
     elif common_len > 0 and common_len < len(_cached_tokens):
         if can_trim:
             trim_prompt_cache(_prompt_cache, len(_cached_tokens) - common_len)
+            _cached_tokens = _cached_tokens[:common_len]
             input_tokens = prompt_tokens[common_len:]
             reused = True
             reason = "reused_trimmed"
@@ -355,7 +393,7 @@ def list_models() -> Dict[str, Any]:
 
 @app.post("/v1/chat/completions")
 def chat_completions(req: ChatCompletionRequest):
-    global _prompt_cache, _cached_tokens
+    global _prompt_cache, _cached_tokens, _snapshot_cache, _snapshot_tokens
     try:
         _ensure_loaded()
     except Exception as exc:
@@ -386,7 +424,20 @@ def chat_completions(req: ChatCompletionRequest):
                 input_tokens = _pc["input_tokens"]
                 common_len = _pc["common_len"]
                 reused = _pc["reused"]
-                print(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={_pc['reason']}", flush=True)
+                reason = _pc["reason"]
+
+                target_snap_len = len(prompt_tokens) - SNAPSHOT_TAIL_MARGIN
+                if target_snap_len < 0:
+                    target_snap_len = 0
+                if target_snap_len > common_len:
+                    _prefill(cache, prompt_tokens[common_len:target_snap_len])
+                    _snapshot_cache = copy.deepcopy(cache)
+                    _snapshot_tokens = list(prompt_tokens[:target_snap_len])
+                    common_len = target_snap_len
+                    input_tokens = prompt_tokens[common_len:]
+
+                snap_len = len(_snapshot_tokens) if _snapshot_tokens else 0
+                print(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={reason} snap_len={snap_len}", flush=True)
                 for resp in stream_generate(
                     _model, _tokenizer, prompt=input_tokens, max_tokens=max_tokens, sampler=sampler, prompt_cache=cache
                 ):
@@ -455,7 +506,7 @@ def chat_completions(req: ChatCompletionRequest):
         )
 
     def generate_stream():
-        global _prompt_cache, _cached_tokens
+        global _prompt_cache, _cached_tokens, _snapshot_cache, _snapshot_tokens
         parser = TagParser()
         chat_id = f"chatcmpl-{uuid.uuid4().hex}"
         created = int(time.time())
@@ -486,7 +537,20 @@ def chat_completions(req: ChatCompletionRequest):
                 input_tokens = _pc["input_tokens"]
                 common_len = _pc["common_len"]
                 reused = _pc["reused"]
-                print(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={_pc['reason']}", flush=True)
+                reason = _pc["reason"]
+
+                target_snap_len = len(prompt_tokens) - SNAPSHOT_TAIL_MARGIN
+                if target_snap_len < 0:
+                    target_snap_len = 0
+                if target_snap_len > common_len:
+                    _prefill(cache, prompt_tokens[common_len:target_snap_len])
+                    _snapshot_cache = copy.deepcopy(cache)
+                    _snapshot_tokens = list(prompt_tokens[:target_snap_len])
+                    common_len = target_snap_len
+                    input_tokens = prompt_tokens[common_len:]
+
+                snap_len = len(_snapshot_tokens) if _snapshot_tokens else 0
+                print(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={reason} snap_len={snap_len}", flush=True)
                 for resp in stream_generate(
                     _model, _tokenizer, prompt=input_tokens, max_tokens=max_tokens, sampler=sampler, prompt_cache=cache
                 ):
