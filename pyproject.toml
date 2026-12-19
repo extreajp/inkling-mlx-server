@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "serve-inkling-openai"
+name = "inkling-mlx-server"
 version = "0.1.0"
 description = "OpenAI-compatible API server for Inkling 2 Mini on MLX (bridge until mlx-lm upstream support lands)"
 readme = "README.md"
