@@ -30,7 +30,7 @@ DEBUG = os.environ.get("INKLING_DEBUG", "") not in ("", "0")
 
 def _debug_log(message: str) -> None:
     if DEBUG:
-        print(message, flush=True)
+        print(message)
 MODEL_NAME = os.environ.get(
     "INKLING_MODEL_NAME",
     "inkling-2-mini",
@@ -444,7 +444,7 @@ def chat_completions(req: ChatCompletionRequest):
                     input_tokens = prompt_tokens[common_len:]
 
                 snap_len = len(_snapshot_tokens) if _snapshot_tokens else 0
-                _debug_log(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={reason} snap_len={snap_len}", flush=True)
+                _debug_log(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={reason} snap_len={snap_len}")
                 for resp in stream_generate(
                     _model, _tokenizer, prompt=input_tokens, max_tokens=max_tokens, sampler=sampler, prompt_cache=cache
                 ):
@@ -557,7 +557,7 @@ def chat_completions(req: ChatCompletionRequest):
                     input_tokens = prompt_tokens[common_len:]
 
                 snap_len = len(_snapshot_tokens) if _snapshot_tokens else 0
-                _debug_log(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={reason} snap_len={snap_len}", flush=True)
+                _debug_log(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={reason} snap_len={snap_len}")
                 for resp in stream_generate(
                     _model, _tokenizer, prompt=input_tokens, max_tokens=max_tokens, sampler=sampler, prompt_cache=cache
                 ):
