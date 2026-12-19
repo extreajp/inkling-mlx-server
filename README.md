@@ -28,6 +28,13 @@ uv run --with fastapi --with uvicorn --with "git+https://github.com/jundot/mlx-l
   python3 serve.py --host 127.0.0.1 --port 8080
 ```
 
+Or run it without cloning, via uvx:
+
+```sh
+INKLING_MODEL_PATH=/path/to/Inkling-2-Mini \
+  uvx --from git+https://github.com/extreajp/inkling-mlx-server serve-inkling
+```
+
 The server has no authentication, so it binds to localhost by default.
 Pass `--host 0.0.0.0` only if you intend to expose it on your LAN.
 
@@ -67,4 +74,5 @@ Streaming is supported with `"stream": true`.
 - First version is text-focused. Image inputs are not processed as pixels.
 - Tool calls are parsed from Inkling's invoke tags into OpenAI-style `tool_calls`.
 - Large model weights are not part of this repository; place them under `Models/` or set `INKLING_MODEL_PATH`.
+- The model is loaded with `trust_remote_code=True`, which executes Python code bundled in the model directory. Only point `INKLING_MODEL_PATH` at weights from a source you trust (e.g. the official release); third-party variants such as uncensored fine-tunes can carry arbitrary code.
 - Running `python3 serve.py` directly requires FastAPI, uvicorn, and the Inkling-compatible `mlx-lm` branch to already be installed.
