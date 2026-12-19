@@ -25,6 +25,12 @@ MODEL_PATH = os.environ.get(
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Models", "Inkling-2-Mini")
     ),
 )
+DEBUG = os.environ.get("INKLING_DEBUG", "") not in ("", "0")
+
+
+def _debug_log(message: str) -> None:
+    if DEBUG:
+        print(message, flush=True)
 MODEL_NAME = os.environ.get(
     "INKLING_MODEL_NAME",
     "inkling-2-mini",
@@ -39,9 +45,10 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Inkling 2 Mini OpenAI-compatible server", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=["http://127.0.0.1", "http://localhost"],
+    allow_origin_regex=r"http://(127\.0\.0\.1|localhost)(:\d+)?",
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 _model = None
@@ -437,7 +444,7 @@ def chat_completions(req: ChatCompletionRequest):
                     input_tokens = prompt_tokens[common_len:]
 
                 snap_len = len(_snapshot_tokens) if _snapshot_tokens else 0
-                print(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={reason} snap_len={snap_len}", flush=True)
+                _debug_log(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={reason} snap_len={snap_len}", flush=True)
                 for resp in stream_generate(
                     _model, _tokenizer, prompt=input_tokens, max_tokens=max_tokens, sampler=sampler, prompt_cache=cache
                 ):
@@ -550,7 +557,7 @@ def chat_completions(req: ChatCompletionRequest):
                     input_tokens = prompt_tokens[common_len:]
 
                 snap_len = len(_snapshot_tokens) if _snapshot_tokens else 0
-                print(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={reason} snap_len={snap_len}", flush=True)
+                _debug_log(f"[prompt-cache] total={len(prompt_tokens)} prev_cached={_pc['prev_cached']} raw_common={_pc['raw_common']} cached={common_len} new={len(input_tokens)} reused={reused} can_trim={_pc['can_trim']} reason={reason} snap_len={snap_len}", flush=True)
                 for resp in stream_generate(
                     _model, _tokenizer, prompt=input_tokens, max_tokens=max_tokens, sampler=sampler, prompt_cache=cache
                 ):

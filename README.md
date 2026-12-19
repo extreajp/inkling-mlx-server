@@ -13,7 +13,7 @@ Thin FastAPI wrapper around a local MLX Inkling 2 Mini model. It exposes an Open
 Use a Python environment that supports Inkling 2 Mini (MLX + the Inkling model classes in `transformers`/`mlx-lm`). Install dependencies:
 
 ```sh
-python3 -m pip install -r requirements.txt
+uv sync
 ```
 
 If your environment does not already include Inkling support, install the compatible `mlx-lm` and `transformers` versions first.
