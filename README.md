@@ -25,14 +25,17 @@ Run with an environment that already has the Inkling-compatible dependencies:
 ```sh
 cd serve_inkling_openai
 uv run --with fastapi --with uvicorn --with "git+https://github.com/jundot/mlx-lm@inkling2-mini" \
-  python3 serve.py --host 0.0.0.0 --port 8080
+  python3 serve.py --host 127.0.0.1 --port 8080
 ```
+
+The server has no authentication, so it binds to localhost by default.
+Pass `--host 0.0.0.0` only if you intend to expose it on your LAN.
 
 If dependencies are already installed in the active Python environment, this also works:
 
 ```sh
 cd serve_inkling_openai
-python3 serve.py --host 0.0.0.0 --port 8080
+python3 serve.py --host 127.0.0.1 --port 8080
 ```
 
 Environment variables:

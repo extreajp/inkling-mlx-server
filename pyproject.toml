@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "serve-inkling-openai"
+version = "0.1.0"
+description = "OpenAI-compatible API server for Inkling 2 Mini on MLX (bridge until mlx-lm upstream support lands)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    # mlx-lm has no official Inkling 2 Mini support yet; use jundot's fork branch.
+    # Switch to plain "mlx-lm" once PR #2086 (model) and #2115 (tag parser) merge.
+    "mlx-lm @ git+https://github.com/jundot/mlx-lm@inkling2-mini",
+]
+
+[project.scripts]
+serve-inkling = "serve:main"
+
+# Flat layout: serve.py and inkling_openai_server.py live at the repo root.
+[tool.setuptools]
+py-modules = ["serve", "inkling_openai_server"]
