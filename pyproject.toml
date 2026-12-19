@@ -7,7 +7,7 @@ name = "inkling-mlx-server"
 version = "0.1.0"
 description = "OpenAI-compatible API server for Inkling 2 Mini on MLX (bridge until mlx-lm upstream support lands)"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "fastapi",
     "uvicorn",
